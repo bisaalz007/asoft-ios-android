@@ -46,6 +46,7 @@ return = "untested"
 # zone_gpu = ["gpuss-"]    # zone kinds and how many: gpuss-# (11)
 # zone_ddr = ["ddr"]    # zone kinds and how many: ddr (1)
 # zone_xo  = ["xo-therm"]    # zone kinds and how many: xo-therm (1)
+# zone_skin = ["xo-therm", "skin-msm-therm"]    # needs format = 2 in [port]; zone kinds and how many: xo-therm (1), skin-msm-therm (1), pa-therm# (2); no fixed name for: pa-therm#
 #   the kernel's trips of the cpu kinds, whole degrees: 105, 112, 114, 125, 135. skin, soc, battery and heat are in tenths
 #   of a degree and come from runs on the phone, not from these; looser than the default needs reviewed.
 #   case_board: /sys/class/sec/sec-ap-thermistor/temperature is not there
