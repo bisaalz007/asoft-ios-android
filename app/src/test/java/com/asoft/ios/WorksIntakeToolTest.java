@@ -53,7 +53,7 @@ public class WorksIntakeToolTest {
     }
 
     private static String ios27(String soc, String free) {
-        return body("Guest: iOS 27 (xnuhost), 4096 MiB RAM, screen Fast",
+        return body("Guest: iOS 27 (xnuhost), 4096 MiB RAM, screen Fast\nMode: rooted",
                 soc, "Boot: iOS drew its first picture 55 s after xnuhost started\n", free);
     }
 

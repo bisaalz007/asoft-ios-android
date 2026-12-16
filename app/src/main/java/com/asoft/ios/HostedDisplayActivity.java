@@ -397,7 +397,7 @@ public class HostedDisplayActivity extends Activity {
     private void renderRest() {
         renderZoom();
         renderSummary();
-        boolean usual = HostedDisplay.AUTO.equals(size()) && HostedPrefs.displayZoom(this) == HostedDisplay.DEFAULT_ZOOM
+        boolean usual = HostedDisplay.AUTO.equals(size()) && HostedPrefs.displayZoom(this) == HostedDisplay.ZOOM_AUTO
                 && HostedPrefs.renderFast(this);
         defaults.setVisibility(usual ? View.GONE : View.VISIBLE);
     }
@@ -408,7 +408,7 @@ public class HostedDisplayActivity extends Activity {
 
     private void toDefaults() {
         HostedPrefs.setDisplaySize(this, HostedDisplay.AUTO);
-        HostedPrefs.setDisplayZoom(this, HostedDisplay.DEFAULT_ZOOM);
+        HostedPrefs.setDisplayZoom(this, HostedDisplay.ZOOM_AUTO);
         HostedPrefs.setRenderFast(this, true);
         closeEditor();
         renderAll();
@@ -657,7 +657,10 @@ public class HostedDisplayActivity extends Activity {
     private void renderZoom() {
         zoomGroup.removeAllViews();
         HostedDisplay.Plan p = plan();
-        int chosen = HostedPrefs.displayZoom(this);
+        int stored = HostedPrefs.displayZoom(this);
+        boolean byHand = stored != HostedDisplay.ZOOM_AUTO;
+        // not chosen by hand: the size the start picks for this screen counts as the selected one
+        int chosen = byHand ? stored : p.zoom;
         int[] panel = {p.panelW, p.panelH};
         LinearLayout track = track(zoomGroup);
         int[] zooms = HostedDisplay.ZOOMS;
@@ -684,6 +687,8 @@ public class HostedDisplayActivity extends Activity {
         hairline(zoomGroup, 12);
 
         String note = chosen != p.zoom ? chosen + " % would leave iOS too few points on this screen, so " + p.zoom + " % is used here."
+                : !byHand && p.zoom < HostedDisplay.DEFAULT_ZOOM ? "100 % would give iOS under " + HostedDisplay.DEFAULT_MIN_POINTS_W
+                        + " points of width on this screen, narrower than any iPhone, so " + p.zoom + " % is used until you choose one."
                 : p.pointsW >= HostedDisplay.TWO_COLUMN_POINTS_W ? TWO_COLUMNS : null;
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);

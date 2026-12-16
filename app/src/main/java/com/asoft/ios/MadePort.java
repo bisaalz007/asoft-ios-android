@@ -9,7 +9,8 @@ import java.util.Map;
 /**
  * A port the app makes up in memory for a rooted phone that has none: the phone's own model, device and SoC for [match], its
  * real display for [panel], tier experimental, every [status] row untested, no data tables of its own (the Qualcomm SoC layer
- * when the SoC is Qualcomm's, never the vendor layer, never a review). It is read by the same {@link PortFile} code as a file
+ * when the SoC is Qualcomm's, never the vendor layer, never a review) but the clock caps the phone itself was seen to have
+ * ({@link Clocks}: by the node, not by the maker). It is read by the same {@link PortFile} code as a file
  * (so it is checked by the same schema and {@link PortConf} writes its port.conf), and is marked {@link PortFile#auto}. Its
  * path is device/auto/&lt;device&gt;/port.toml, so its id is "auto/&lt;device&gt;": the folder "auto" is refused to a real port
  * (PortCatalog), and a real port for the phone always wins (RootedDevice.portOf looks at the catalog first). The flags file
@@ -41,6 +42,49 @@ final class MadePort {
             this.width = width;
             this.height = height;
             this.hz = hz;
+        }
+    }
+
+    /**
+     * The maker's own clock caps that this phone has: the session notes them, frees them and the way back puts them back, as on
+     * a phone with a port. Decided by the node being there (read with root), never by the maker's name. Without them a CPU cap
+     * the maker's limiter left behind stays for the whole session (seen on a Galaxy S22: 72 to 76% of the top clock).
+     * The names are those of ports/vendor/samsung-oneui/rom.toml (MadePortTest compares them); nothing else of that layer is used.
+     */
+    static final class Clocks {
+        static final String CPU_LIMIT_DIR = "/sys/devices/system/cpu/cpufreq_limit";
+        static final String GPU_CAP = "/sys/kernel/gpu/gpu_max_clock";
+        static final String GPU_CAP_TABLE = "/sys/kernel/gpu/gpu_freq_table";
+        static final Clocks NONE = new Clocks(false, false);
+
+        final boolean cpuLimit;
+        final boolean gpuCap;
+
+        Clocks(boolean cpuLimit, boolean gpuCap) {
+            this.cpuLimit = cpuLimit;
+            this.gpuCap = gpuCap;
+        }
+
+        /** From the lines of PortProbe's "nodes" command ("path=yes" or "path=no"); a command that did not answer gives none. */
+        static Clocks of(PortProbe.Out out) {
+            if (out == null || out.problem != null || out.lines == null) {
+                return NONE;
+            }
+            List<String> there = new ArrayList<>();
+            for (String l : out.lines) {
+                there.add(l.trim());
+            }
+            return new Clocks(there.contains(CPU_LIMIT_DIR + "=yes"), there.contains(GPU_CAP + "=yes") && there.contains(GPU_CAP_TABLE + "=yes"));
+        }
+
+        /** One word for what the app keeps of the accepted port. */
+        String word() {
+            return (cpuLimit ? "c" : "-") + (gpuCap ? "g" : "-");
+        }
+
+        /** The clocks {@link #word} wrote; null for any other text. */
+        static Clocks ofWord(String w) {
+            return w != null && w.matches("[c-][g-]") ? new Clocks(w.charAt(0) == 'c', w.charAt(1) == 'g') : null;
         }
     }
 
@@ -142,7 +186,7 @@ final class MadePort {
     }
 
     /** The text of the port file for @phone and @panel (not checked: {@link #build} checks it). */
-    static String toml(RootedDevice.Phone phone, String prefix, String socManufacturer, Panel panel) {
+    static String toml(RootedDevice.Phone phone, String prefix, String socManufacturer, Panel panel, Clocks clocks) {
         StringBuilder b = new StringBuilder();
         b.append("# A port the app made up from the phone itself; it is not a file of ports/.\n");
         b.append("[port]\nformat = 1\nname = \"").append(nameOf(phone.model, phone.device)).append("\"\n");
@@ -154,24 +198,35 @@ final class MadePort {
         b.append("\n[match]\nmodel_prefix = [\"").append(prefix).append("\"]\ndevice = \"").append(phone.device).append("\"\n");
         b.append("soc = \"").append(phone.soc).append("\"\n");
         b.append("\n[panel]\nwidth = ").append(panel.width).append("\nheight = ").append(panel.height).append("\nhz = ").append(panel.hz)
-                .append("\nscale = 3\n\n[status]\n");
+                .append("\nscale = 3\n");
+        if (clocks.cpuLimit || clocks.gpuCap) {
+            b.append("\n[clocks]\n");
+        }
+        if (clocks.cpuLimit) {
+            b.append("cpu_limit_dir = \"").append(Clocks.CPU_LIMIT_DIR).append("\"\n");
+        }
+        if (clocks.gpuCap) {
+            b.append("gpu_cap = \"").append(Clocks.GPU_CAP).append("\"\ngpu_cap_table = \"").append(Clocks.GPU_CAP_TABLE).append("\"\n");
+        }
+        b.append("\n[status]\n");
         for (String row : PortFile.STATUS_ROWS) {
             b.append(row).append(" = \"untested\"\n");
         }
         return b.toString();
     }
 
-    /** The made-up port of this build for @phone: {@link #build(RootedDevice.Phone, String, Panel, String, Map)} with the build's schema and layers. */
-    static Result build(RootedDevice.Phone phone, String socManufacturer, Panel panel) {
-        return build(phone, socManufacturer, panel, PortData.SCHEMA, PortCatalog.buildLayers());
+    /** The made-up port of this build for @phone: {@link #build(RootedDevice.Phone, String, Panel, Clocks, String, Map)} with the build's schema and layers. */
+    static Result build(RootedDevice.Phone phone, String socManufacturer, Panel panel, Clocks clocks) {
+        return build(phone, socManufacturer, panel, clocks, PortData.SCHEMA, PortCatalog.buildLayers());
     }
 
     /**
-     * The made-up port for @phone with @panel, read under @schemaText with @layers (by id). A phone whose device or SoC does
+     * The made-up port for @phone with @panel and the clock caps it has (@clocks), read under @schemaText with @layers (by id). A phone whose device or SoC does
      * not fit a port's [match], whose model gives no prefix of 2 characters, or whose panel is outside the schema's range has no
      * port, and the reason says which.
      */
-    static Result build(RootedDevice.Phone phone, String socManufacturer, Panel panel, String schemaText, Map<String, PortLayer> layers) {
+    static Result build(RootedDevice.Phone phone, String socManufacturer, Panel panel, Clocks clocks, String schemaText,
+            Map<String, PortLayer> layers) {
         if (phone == null || panel == null) {
             return new Result(null, "the phone could not be read", null);
         }
@@ -194,7 +249,7 @@ final class MadePort {
         } catch (IllegalArgumentException e) {
             return new Result(null, "the format could not be read", null);
         }
-        String text = toml(phone, prefix, socManufacturer, panel);
+        String text = toml(phone, prefix, socManufacturer, panel, clocks == null ? Clocks.NONE : clocks);
         Map<String, PortLayer> use = layers == null ? Collections.<String, PortLayer>emptyMap() : layers;
         if (isQualcomm(socManufacturer) && use.get(QCOM_LAYER) == null) {
             return new Result(null, "this app has no layer for Qualcomm chips", text);

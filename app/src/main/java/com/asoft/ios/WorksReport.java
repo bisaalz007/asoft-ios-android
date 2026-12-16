@@ -199,6 +199,27 @@ final class WorksReport {
         }
     }
 
+    /**
+     * The numbers a rooted session left (RootedReturn.Run, from the return's broadcast or the status): kept as iOS 27's run
+     * (WorksRun.rooted) when they count, and not over a newer good run (WorksRun.rootedReplaces). A run that does not count
+     * changes nothing.
+     */
+    static synchronized void keepRooted(Context c, RootedReturn.Run run) {
+        String app = version(c);
+        WorksRun r = WorksRun.rooted(app, run);
+        if (r == null) {
+            return;
+        }
+        WorksRun old = run(c, TestedPhones.IOS27);
+        if (!WorksRun.rootedReplaces(old, runFile(c, TestedPhones.IOS27).lastModified() / 1000, app, run.end)) {
+            return;
+        }
+        write(c, TestedPhones.IOS27, r);
+        if (old == null || !old.good(app)) {
+            changed();
+        }
+    }
+
     private static void write(Context c, String guest, WorksRun r) {
         File f = runFile(c, guest), tmp = new File(f.getPath() + ".tmp");
         try {

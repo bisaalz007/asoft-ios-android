@@ -148,14 +148,15 @@ final class MadeUpFlow {
                         text = refusal;
                     } else {
                         panel = panelOf(a);
-                        MadePort.Result r = panel == null ? null : MadePort.build(phone, RootedDevice.socManufacturer(), panel);
+                        MadePort.Clocks clocks = MadePort.Clocks.of(PortRequestFlow.rootReader().run(PortProbe.COMMANDS.get("nodes")));
+                        MadePort.Result r = panel == null ? null : MadePort.build(phone, RootedDevice.socManufacturer(), panel, clocks);
                         if (r == null || r.port == null) {
                             text = "There is no port for this phone, and one could not be made up from it: "
                                     + (r == null ? "its display could not be read" : r.refusal) + ". Nothing was changed.";
                         } else {
                             port = r.port;
                             MadeUp.accept(phone, port);
-                            new RootedPrefs(a).setMadeUp(MadeUp.encode(versionCode(a), phone, RootedDevice.socManufacturer(), panel));
+                            new RootedPrefs(a).setMadeUp(MadeUp.encode(versionCode(a), phone, RootedDevice.socManufacturer(), panel, clocks));
                         }
                     }
                 } catch (RuntimeException e) {

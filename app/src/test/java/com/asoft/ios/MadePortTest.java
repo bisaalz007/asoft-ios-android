@@ -32,9 +32,13 @@ public class MadePortTest {
         return new RootedDevice.Phone(m, d, s);
     }
 
-    private static MadePort.Result build(RootedDevice.Phone p, String maker, MadePort.Panel panel) throws IOException {
+    private static MadePort.Result build(RootedDevice.Phone p, String maker, MadePort.Panel panel, MadePort.Clocks clocks) throws IOException {
         PortSchema schema = PortSchema.parse(PortFiles.schema());
-        return MadePort.build(p, maker, panel, PortFiles.schema(), PortFiles.readLayers(schema));
+        return MadePort.build(p, maker, panel, clocks, PortFiles.schema(), PortFiles.readLayers(schema));
+    }
+
+    private static MadePort.Result build(RootedDevice.Phone p, String maker, MadePort.Panel panel) throws IOException {
+        return build(p, maker, panel, MadePort.Clocks.NONE);
     }
 
     private static final MadePort.Panel PANEL = new MadePort.Panel(1440, 3120, 120);
@@ -305,23 +309,92 @@ public class MadePortTest {
         assertNull(MadeUp.refusedFloors(x));
     }
 
+    // ---- the maker's clock caps, by the node ----
+
+    private static PortProbe.Out nodes(String... lines) {
+        return new PortProbe.Out(Arrays.asList(lines), null);
+    }
+
+    private static List<String> confLines(PortFile p) {
+        return Arrays.asList(p.conf.text().split("\n"));
+    }
+
+    @Test
+    public void aPhoneWithTheClockNodesGetsThemInItsPortAndNothingElseOfTheVendorLayer() throws IOException {
+        RootedDevice.Phone s22 = phone("SM-S9010", "r0q", "SM8450");
+        MadePort.Clocks both = MadePort.Clocks.of(nodes("/sys/class/sec/tsp*/enabled=yes", "/sys/devices/system/cpu/cpufreq_limit=yes",
+                "/sys/kernel/gpu/gpu_max_clock=yes", "/sys/kernel/gpu/gpu_freq_table=yes"));
+        MadePort.Panel panel = new MadePort.Panel(1080, 2340, 120);
+        List<String> without = confLines(build(s22, "QTI", panel).port);
+        List<String> with = confLines(build(s22, "QTI", panel, both).port);
+        // the values are the vendor layer's own
+        String rom = PortFiles.text("vendor/samsung-oneui/rom.toml");
+        for (String[] kv : new String[][] {{"cpu_limit_dir", MadePort.Clocks.CPU_LIMIT_DIR}, {"gpu_cap", MadePort.Clocks.GPU_CAP},
+                {"gpu_cap_table", MadePort.Clocks.GPU_CAP_TABLE}}) {
+            assertTrue(kv[0], java.util.regex.Pattern.compile("(?m)^" + kv[0] + "\\s*=\\s*\"" + kv[1] + "\"\\s*$").matcher(rom).find());
+            assertTrue(kv[0], with.contains("clocks." + kv[0] + "=" + kv[1]));
+            assertTrue(kv[0], without.contains("clocks." + kv[0] + "="));
+        }
+        // every other line is the one of the port without them: no watchdog, no launcher, no second zygote, no services
+        assertEquals(without.size(), with.size());
+        for (int i = 0; i < with.size(); i++) {
+            if (!with.get(i).startsWith("clocks.")) {
+                assertEquals(without.get(i), with.get(i));
+            }
+        }
+        for (String k : new String[] {"watchdog.devices", "back.restart_services", "back.zygote_extra", "back.launcher", "touch.wake_dir"}) {
+            assertTrue(k, with.contains(k + "="));
+        }
+    }
+
+    @Test
+    public void eachClockCapIsTakenOnItsOwnAndOnlyWhenTheNodeIsThere() throws IOException {
+        String cpu = MadePort.Clocks.CPU_LIMIT_DIR;
+        String cap = MadePort.Clocks.GPU_CAP;
+        String table = MadePort.Clocks.GPU_CAP_TABLE;
+        assertEquals("--", MadePort.Clocks.of(null).word());
+        assertEquals("--", MadePort.Clocks.of(new PortProbe.Out(Arrays.asList(cpu + "=yes"), "no root")).word());
+        assertEquals("--", MadePort.Clocks.of(nodes(cpu + "=no", cap + "=no", table + "=no")).word());
+        assertEquals("--", MadePort.Clocks.of(nodes(cpu + "/x=yes", cap + "=yes", table + "=no")).word());
+        assertEquals("--", MadePort.Clocks.of(nodes(table + "=yes")).word());
+        assertEquals("c-", MadePort.Clocks.of(nodes(cpu + "=yes", cap + "=no", table + "=yes")).word());
+        // a phone of another maker with the GPU's cap: by the node, not by the name
+        MadePort.Clocks g = MadePort.Clocks.of(nodes(cpu + "=no", cap + "=yes", table + "=yes"));
+        assertEquals("-g", g.word());
+        List<String> conf = confLines(build(phone("A065", "Pong", "SM8475"), "QTI", PANEL, g).port);
+        assertTrue(conf.contains("clocks.cpu_limit_dir="));
+        assertTrue(conf.contains("clocks.gpu_cap=" + cap));
+        assertTrue(conf.contains("clocks.gpu_cap_table=" + table));
+        // the probe asks for exactly these names
+        List<String> asked = Arrays.asList(PortProbe.NODES);
+        assertTrue(asked.contains(cpu) && asked.contains(cap) && asked.contains(table));
+        for (String w : new String[] {"--", "c-", "-g", "cg"}) {
+            assertEquals(w, MadePort.Clocks.ofWord(w).word());
+        }
+        assertNull(MadePort.Clocks.ofWord("gc"));
+        assertNull(MadePort.Clocks.ofWord(null));
+    }
+
     // ---- kept by the app ----
 
     @Test
     public void whatTheAppKeepsMakesTheSamePortAgain() throws IOException {
         RootedDevice.Phone x = phone("Fairphone 6", "FP6x", "SM7635");
-        String saved = MadeUp.encode(7, x, "QTI", PANEL);
+        String saved = MadeUp.encode(7, x, "QTI", PANEL, new MadePort.Clocks(true, true));
         assertFalse(MadeUp.restore(saved, 8, x));
         assertFalse(MadeUp.restore(saved, 7, phone("Fairphone 6", "FP6y", "SM7635")));
         assertFalse(MadeUp.restore("", 7, x));
         assertFalse(MadeUp.restore("garbage", 7, x));
         assertFalse(MadeUp.restore(null, 7, x));
         assertFalse(MadeUp.restore(saved.replace("1440", "x"), 7, x));
+        assertFalse(MadeUp.restore(saved.substring(0, saved.length() - 2) + "xx", 7, x));
+        // what 0.1.9.2 and older kept (nine parts, no clock caps) is not taken: the phone is read again
+        assertFalse(MadeUp.restore("1" + saved.substring(1, saved.length() - 3), 7, x));
         assertNull(MadeUp.acceptedFor(x));
         assertTrue(MadeUp.restore(saved, 7, x));
         PortFile p = MadeUp.acceptedFor(x);
         assertNotNull(p);
-        assertEquals(build(x, "QTI", PANEL).port.conf.text(), p.conf.text());
+        assertEquals(build(x, "QTI", PANEL, new MadePort.Clocks(true, true)).port.conf.text(), p.conf.text());
     }
 
     // ---- the flags file ----

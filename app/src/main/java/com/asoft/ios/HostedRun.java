@@ -112,6 +112,40 @@ final class HostedRun {
      * PC staged; this mode makes none. @extraSets: more "key=value" settings.
      */
     static List<String> command(String engine, File image, File data, File session, int ramMiB, List<String> extraSets) {
+        return command(engine, image, data, session, ramMiB, extraSets, "");
+    }
+
+    /** One guest boot word as localeWords makes it: asoft_tz=, asoft_region= or asoft_clock=, and what each may hold. */
+    private static final Pattern GUEST_WORD = Pattern.compile("asoft_(tz|region|clock)=[A-Za-z0-9_+/-]+");
+
+    /**
+     * The phone's time zone, region and clock as the guest's boot words (the names iOS 16 and 26 get, GuestImage.withLocale):
+     * "asoft_tz=Europe/Istanbul asoft_region=TR asoft_clock=24". The zone is left out unless it is a plain zoneinfo name (no
+     * dot, no leading or trailing slash, no empty segment, at most 63 characters; Android's "GMT+05:30" has a colon and
+     * goes), so the guest then sets nothing; "" when no word is valid.
+     */
+    static String localeWords(String tz, String region, boolean clock24) {
+        boolean ok = tz != null && tz.length() <= 63 && tz.matches("[A-Za-z0-9_+][A-Za-z0-9_+/-]*") && !tz.contains("..")
+                && !tz.endsWith("/") && !tz.contains("//");
+        return GuestImage.withLocale("", ok ? tz : null, region, clock24).trim();
+    }
+
+    /**
+     * command() with @guestWords (localeWords) added to the guest's boot arguments: they join ACTUATOR_OFF in the one
+     * boot-args-add the engine takes (a space apart; xnuhost appends it to the kernel's arguments). A word that is not one of
+     * those three is refused; "" or null adds nothing.
+     */
+    static List<String> command(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
+            String guestWords) {
+        String add = ACTUATOR_OFF;
+        if (guestWords != null && !guestWords.trim().isEmpty()) {
+            for (String w : guestWords.trim().split(" ")) {
+                if (!GUEST_WORD.matcher(w).matches()) {
+                    throw new IllegalArgumentException("bad boot word: " + w);
+                }
+            }
+            add = ACTUATOR_OFF + " " + guestWords.trim();
+        }
         if (engine == null || engine.isEmpty()) {
             throw new IllegalArgumentException("no engine");
         }
@@ -137,7 +171,7 @@ final class HostedRun {
         a.add("--set");
         a.add("wifi=user");
         a.add("--set");
-        a.add(ACTUATOR_OFF);
+        a.add(add);
         if (extraSets != null) {
             for (String s : extraSets) {
                 if (!SET.matcher(s).matches() || s.startsWith("runtime=")) {
@@ -441,6 +475,49 @@ final class HostedRun {
             }
         }
         return "";
+    }
+
+    // -- what the GPU does: xnuhost says it once, before iOS boots (main.c, gpu3d_kgsl.c)
+
+    private static final String GPU_ON = "gpu: drm2kgsl on ", GPU_OFF = "gpu: 2D only: ";
+
+    /** The most of xnuhost.log that is read for its GPU line: the line comes before the guest's first instruction. */
+    static final int GPU_HEAD_BYTES = 256 * 1024;
+
+    /**
+     * The app log's line about the GPU from the start of xnuhost's log @head: "gpu: 3D on the phone's GPU (drm2kgsl on
+     * /dev/kgsl-3d0: chip 0x44010000, …)" when iOS draws on the Adreno, "gpu: 2D only, iOS draws on the CPU: WHY" when the
+     * engine could not open the 3D half; null when the log has neither line (no pool, or not yet written). Without root this
+     * line is the one way to see it: KGSL's sysfs nodes are closed to the shell and to apps.
+     */
+    static String gpuNote(String head) {
+        if (head == null) {
+            return null;
+        }
+        for (String line : head.split("\n")) {
+            int on = line.indexOf(GPU_ON), off = line.indexOf(GPU_OFF);
+            if (on >= 0) {
+                return "gpu: 3D on the phone's GPU (" + line.substring(on + "gpu: ".length()).trim() + ")";
+            }
+            if (off >= 0) {
+                return "gpu: 2D only, iOS draws on the CPU: " + line.substring(off + GPU_OFF.length()).trim();
+            }
+        }
+        return null;
+    }
+
+    /** {@link #gpuNote} of the first {@link #GPU_HEAD_BYTES} of @log; null when it cannot be read or says nothing. */
+    static String gpuNote(File log) {
+        try (InputStream in = new FileInputStream(log)) {
+            byte[] b = new byte[GPU_HEAD_BYTES];
+            int n = 0, r;
+            while (n < b.length && (r = in.read(b, n, b.length - n)) > 0) {
+                n += r;
+            }
+            return gpuNote(new String(b, 0, n, StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     /** A run's exit is a normal end: iOS shut down or the app asked for the stop. */

@@ -1225,6 +1225,19 @@ verb_status() {
     esac
   fi
   if [ -n "$_cc" ]; then result "cause $_cc"; else result "cause none"; fi
+  # the session's numbers for the works report (written by the return next to return.cause): three epoch seconds
+  _rn=
+  if [ -f "$STAGE/return.run" ] && is_roots "$STAGE/return.run"; then
+    rd1 "$STAGE/return.run"
+    case $RD in
+      *[!0-9' ']*|''|*'  '*|' '*|*' ') ;;
+      *' '*' '*)
+        # exactly three words: what follows the first space has one space
+        _rr=${RD#* }
+        case $_rr in *' '*' '*) ;; *) _rn=$(printf '%s' "$RD" | cut -c 1-80) ;; esac ;;
+    esac
+  fi
+  if [ -n "$_rn" ]; then result "run $_rn"; else result "run none"; fi
   finish_ok status
 }
 
@@ -1245,7 +1258,7 @@ verb_setup() {
   for _d in control session; do
     if [ -L "$STAGE/$_d" ]; then refuse "$_d is a link"; fi
   done
-  check_stage_files start.log return.log return.outcome return.cause start.log.new return.log.new return.outcome.new
+  check_stage_files start.log return.log return.outcome return.cause return.run start.log.new return.log.new return.outcome.new
   result "stage present"
   finish_ok setup
 }

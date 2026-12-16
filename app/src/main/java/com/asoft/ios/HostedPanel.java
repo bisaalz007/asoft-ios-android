@@ -261,6 +261,11 @@ final class HostedPanel extends LinearLayout {
             // the phone's checks (the engine's self-check runs once and is kept) and the limit's switch: not on the UI thread
             HostedGate.Verdict gate = HostedDevice.check(activity);
             HostedPhantom.State ls = HostedPhantomAccess.state(activity, false);
+            // what the last rooted session's .ipa installer said (Ipa27): taken into the list once, and told once
+            String ipaSaid = HostedService.running() ? "" : Ipa27.absorbRooted(Ipa27.dir(root), s -> AppLog.note(activity, s));
+            if (!ipaSaid.isEmpty()) {
+                activity.runOnUiThread(() -> Toast.makeText(activity, ipaSaid, Toast.LENGTH_LONG).show());
+            }
             // the store's blocks are a stat of one file, the free room one statfs
             long data = HostedData.bytes(dataDir, SIZER);
             boolean there = HostedData.exists(dataDir);
@@ -934,15 +939,29 @@ final class HostedPanel extends LinearLayout {
             m.getMenu().add(0, 5, 0, "Rooted mode: start settings, set up and logs…");
         }
         // iOS 27's display has a page of its own (HostedDisplayActivity)
-        m.getMenu().add(0, 2, 0, HostedDisplay.menuItem(HostedPrefs.displaySize(activity), HostedPrefs.displayZoom(activity),
+        m.getMenu().add(0, 2, 0, HostedDisplay.menuItem(HostedPrefs.displaySize(activity),
+                HostedDisplay.plan(HostedPrefs.displaySize(activity), HostedPrefs.displayZoom(activity), HostedPrefs.renderFast(activity),
+                        HostedDisplay.panel(activity)).zoom,
                 HostedPrefs.renderFast(activity)));
         if (activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
             m.getMenu().add(0, 3, 0, SmallWindow.menuItem(HostedPrefs.smallWindow(activity)));
         }
         m.getMenu().add(0, 6, 0, HostedData.sizeMenu(HostedPrefs.dataGib(activity)));
+        // the guest RAM of the mode without root, also before the first Start's question (StartChoice.offersRam)
+        if (StartChoice.offersRam(kept)) {
+            m.getMenu().add(0, 12, 0, HostedPrefs.ramMenu(HostedPrefs.ramMiB(activity)));
+        }
+        // apps from .ipa files: picked here, installed by iOS 27 at its next start (Ipa27)
+        if (setThere && !setupRuns()) {
+            m.getMenu().add(0, 13, 0, Ipa27Activity.MENU_ITEM);
+        }
         // the works report, whenever a good run of this app version is kept: the quiet line has stricter rules
         if (WorksOffer.menuEntry(WorksReport.run(activity, WorksReport.guestKey(HostedService.OS)), WorksReport.version(activity))) {
             m.getMenu().add(0, 10, 0, WorksOffer.MENU_ITEM);
+        }
+        // iOS 27's own log, read from the iPhone's data (IosLogShare): for a GitHub issue
+        if (dataThere && !setupRuns() && IosLogShare.reader(activity).isFile()) {
+            m.getMenu().add(0, 14, 0, IosLogShare.TITLE + "…");
         }
         // (nothing to erase, or a setup making the files: no erase)
         if (dataThere && !setupRuns()) {
@@ -961,6 +980,9 @@ final class HostedPanel extends LinearLayout {
                 case 6: chooseDataSize(); break;
                 case 10: WorksReport.show(activity, HostedService.OS, this::showWorks); break;
                 case 11: askRemoveSet(); break;
+                case 12: chooseRam(); break;
+                case 13: activity.startActivity(new Intent(activity, Ipa27Activity.class)); break;
+                case 14: IosLogShare.ask(activity); break;
                 default: askErase();
             }
             return true;
@@ -1007,6 +1029,35 @@ final class HostedPanel extends LinearLayout {
                     d.dismiss();
                     Toast.makeText(activity, HostedData.sizeChosen(sizes[which],
                             HostedData.storeGib(HostedRun.data(HostedRun.root(activity)))), Toast.LENGTH_LONG).show();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /**
+     * iOS 27's guest RAM (HostedPrefs.RAM_CHOICES_MIB), as MainActivity.chooseRam offers it for iOS 16 and 26. The start reads it
+     * (HostedService, the memory sheet's estimate), so a run that is on keeps its own until the next start.
+     */
+    private void chooseRam() {
+        final int[] ch = HostedPrefs.RAM_CHOICES_MIB;
+        int now = HostedPrefs.ramMiB(activity), def = HostedPrefs.ramDefault(activity);
+        String[] labels = new String[ch.length];
+        int pick = 0;
+        for (int i = 0; i < ch.length; i++) {
+            labels[i] = HostedPrefs.ramLabel(ch[i], def);
+            if (ch[i] == now) {
+                pick = i;
+            }
+        }
+        new AlertDialog.Builder(activity)
+                .setTitle(String.format(Locale.ROOT, "iOS 27's memory (this phone: %.1f GB; less leaves Android more)",
+                        GpuCheck.ram(activity) / 1e9))
+                .setSingleChoiceItems(labels, pick, (d, which) -> {
+                    HostedPrefs.setRamMiB(activity, ch[which]);
+                    d.dismiss();
+                    Toast.makeText(activity, "iOS 27 gets " + ch[which] / 1024 + " GB"
+                            + (HostedService.running() ? " from its next start." : "."), Toast.LENGTH_LONG).show();
+                    check();
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
@@ -1081,6 +1132,7 @@ final class HostedPanel extends LinearLayout {
                     AppLog.note(activity, "hosted: Data store erased, " + HostedData.size(freed) + " freed");
                     // the device's picture was of that iPhone
                     HostedThumb.file(HostedRun.root(activity)).delete();
+                    Ipa27.erased(Ipa27.dir(HostedRun.root(activity)));
                     result = "iOS 27's iPhone is erased: " + HostedData.size(freed) + " free again";
                 } catch (IOException e) {
                     AppLog.note(activity, "hosted: Data store erase failed: " + e.getMessage());

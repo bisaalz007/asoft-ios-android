@@ -217,6 +217,10 @@ public class LogsActivity extends Activity {
                     gpu.pass ? getString(R.string.logs_gpu_check_passed_message)
                             : getString(R.string.logs_gpu_check_failed_message), v -> open(GPU));
         }
+        // iOS 27's own log, read from its Data store: a row only where there is a store and this build has the reader
+        if (IosLogShare.offered(this)) {
+            row(g, IosLogShare.TITLE, "From the iPhone's data, as a .zip for a GitHub issue. iOS 27 must be off.", "", v -> IosLogShare.ask(this));
+        }
         if (!running.isEmpty()) {
             TextView sh = text(box, getString(R.string.logs_system_logs_title), 13, DIM);
             sh.setTypeface(MEDIUM);

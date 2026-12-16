@@ -54,6 +54,15 @@ final class HostedDisplay {
     static final int[] ZOOMS = {125, 100, 85, 75, 67};
     static final int DEFAULT_ZOOM = 100;
 
+    /** The UI size setting's value for "never chosen by hand": the start picks one for the screen (defaultZoom). */
+    static final int ZOOM_AUTO = 0;
+
+    /**
+     * The fewest points of width iOS is given by default: 375 is the narrowest iPhone (the SE and the mini). Narrower, and
+     * iOS takes the old home-button status bar layout (no time), as layouts come from a table of known iPhone sizes.
+     */
+    static final int DEFAULT_MIN_POINTS_W = 375;
+
     /** The nearest offered UI size (a stored value this version no longer offers, or none). */
     static int clampZoom(int percent) {
         if (percent <= 0) {
@@ -126,6 +135,27 @@ final class HostedDisplay {
 
     private static boolean enough(int[] points) {
         return points[0] >= MIN_POINTS_W && points[1] >= MIN_POINTS_H;
+    }
+
+    /**
+     * The UI size used when none was chosen by hand: 100 % where that gives iOS at least 375 points of width on @panel
+     * ({width, height} in pixels, upright); otherwise the largest offered size under 100 % that does. 100 % again where
+     * no offered size reaches it (today's behaviour).
+     */
+    static int defaultZoom(int[] panel) {
+        if (points(panel, DEFAULT_ZOOM)[0] >= DEFAULT_MIN_POINTS_W) {
+            return DEFAULT_ZOOM;
+        }
+        for (int z : ZOOMS) {
+            if (z >= DEFAULT_ZOOM) {
+                continue;
+            }
+            int[] p = points(panel, z);
+            if (p[0] >= DEFAULT_MIN_POINTS_W && enough(p)) {
+                return z;
+            }
+        }
+        return DEFAULT_ZOOM;
     }
 
     /** The points iOS has on @panel ({width, height} in pixels) at the UI size @zoom. */
@@ -203,7 +233,8 @@ final class HostedDisplay {
      *
      * The panel: the chosen size; on "auto" the screen; and 1440 x 3120, as before this setting, when there is neither
      * or when even at 100 % it would leave iOS fewer than 320 x 480 points (a flip phone's cover screen). A UI size
-     * that leaves too few points on a panel that has enough at 100 % is taken back to 100 %.
+     * that leaves too few points on a panel that has enough at 100 % is taken back to 100 %. @zoom ZOOM_AUTO (never
+     * chosen) takes defaultZoom of the panel.
      *
      * The pixels a point: fast is two. Full is three where the frame then fits the panel's own pixels (every UI size
      * from 100 % up); below 100 % three would draw more pixels than the screen shows, so full is two there as well.
@@ -229,7 +260,7 @@ final class HostedDisplay {
         if (panel == null) {
             panel = new int[] {CLASSIC_W, CLASSIC_H};
         }
-        int z = clampZoom(zoom);
+        int z = zoom <= ZOOM_AUTO ? defaultZoom(panel) : clampZoom(zoom);
         int[] points = points(panel, z);
         if (!enough(points)) {
             z = DEFAULT_ZOOM;

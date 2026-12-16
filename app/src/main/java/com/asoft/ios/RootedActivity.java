@@ -756,6 +756,11 @@ public class RootedActivity extends Activity {
         if (kept.sessionPending() && st.answered && !st.sessionOpen && st.lastReturn != null && st.lastReturnAt >= kept.sessionAt()) {
             RootedReturnNote.said(this);
         }
+        // the return's numbers for the works report (a return that restarted the phone could not send them): no session open, one that ended
+        if (st.answered && !st.sessionOpen && st.lastReturn != null && st.lastRun != null) {
+            final RootedReturn.Run run = st.lastRun;
+            Quiet.run(this, "rooted works report", () -> WorksReport.keepRooted(this, run));
+        }
         if (st.lastReturn == null && (s.logs == null || s.logs.isEmpty())) {
             return;
         }

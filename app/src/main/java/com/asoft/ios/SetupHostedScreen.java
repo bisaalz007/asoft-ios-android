@@ -453,7 +453,7 @@ final class SetupHostedScreen {
         long freeBytes = a.getFilesDir().getUsableSpace();
         long need = PhoneSetupHosted.needBytes(a);
         String freeLine = need > 0 ? String.format(Locale.ROOT, "%s free on this phone; the next step needs about %s free.",
-                SetupScreen.gb(freeBytes), SetupScreen.gb(need)) : SetupScreen.gb(freeBytes) + " free on this phone.";
+                SetupScreen.gb(a, freeBytes), SetupScreen.gb(a, need)) : SetupScreen.gb(a, freeBytes) + " free on this phone.";
         free.setText(freeLine);
         free.setTextColor(freeBytes < need ? ORANGE : Ui.FAINT);
         free.setVisibility(there ? View.GONE : View.VISIBLE);
@@ -537,16 +537,16 @@ final class SetupHostedScreen {
             }
         }
         if (size > 0 && fetching) {
-            total.setText(String.format(Locale.ROOT, "%s of %s from Apple", SetupScreen.gb(got), SetupScreen.gb(size)));
+            total.setText(String.format(Locale.ROOT, "%s of %s from Apple", SetupScreen.gb(a, got), SetupScreen.gb(a, size)));
             totalBar.setProgress((int) (got * 1000 / size));
         } else {
             boolean downloaded = fetchDone || there;
-            total.setText(downloaded ? "Downloaded and checked" : planned > 0 ? SetupScreen.gb(planned) + " from Apple" : "From Apple");
+            total.setText(downloaded ? "Downloaded and checked" : planned > 0 ? SetupScreen.gb(a, planned) + " from Apple" : "From Apple");
             totalBar.setProgress(downloaded ? 1000 : 0);
         }
         if (fetching && s.mbps > 0) {
             details.setText(String.format(Locale.ROOT, "%.1f MB/s · %s left · %d connections%s", s.mbps,
-                    SetupScreen.minutes((size - got) / 1e6 / s.mbps), s.connections, s.servers.isEmpty() ? "" : " · " + s.servers));
+                    SetupScreen.minutes(a, (size - got) / 1e6 / s.mbps), s.connections, s.servers.isEmpty() ? "" : " · " + s.servers));
         } else if (running && s.waitingForNetwork) {
             details.setText("No internet connection: it goes on by itself when the phone is online again");
         } else if (running && s.waitingForWifi) {
@@ -595,7 +595,7 @@ final class SetupHostedScreen {
         int color = GRAY;
         switch (st0) {
             case "ok":
-                state = "✓ " + SetupScreen.gb(size) + " checked";
+                state = "✓ " + SetupScreen.gb(a, size) + " checked";
                 color = GREEN;
                 break;
             case "verifying":
@@ -607,11 +607,11 @@ final class SetupHostedScreen {
                 color = RED;
                 break;
             case "fetching":
-                state = SetupScreen.gb(d) + " of " + SetupScreen.gb(size);
+                state = SetupScreen.gb(a, d) + " of " + SetupScreen.gb(a, size);
                 color = Ui.TEXT;
                 break;
             default:
-                state = d > 0 ? SetupScreen.gb(d) + " of " + SetupScreen.gb(size) : SetupScreen.gb(size);
+                state = d > 0 ? SetupScreen.gb(a, d) + " of " + SetupScreen.gb(a, size) : SetupScreen.gb(a, size);
                 break;
         }
         r[1].setText(state);

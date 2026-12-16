@@ -55,6 +55,39 @@ public class HostedRunTest {
     // -- the command line
 
     @Test
+    public void localeWordsCarryThePhonesZone() {
+        assertEquals("asoft_tz=Europe/Istanbul asoft_region=TR asoft_clock=24", HostedRun.localeWords("Europe/Istanbul", "TR", true));
+        assertEquals("asoft_tz=America/Argentina/Buenos_Aires asoft_region=419 asoft_clock=12",
+                HostedRun.localeWords("America/Argentina/Buenos_Aires", "419", false));
+        assertEquals("asoft_tz=Etc/GMT+5 asoft_clock=24", HostedRun.localeWords("Etc/GMT+5", "", true));
+        // no zone, or one that is no plain zoneinfo name: no asoft_tz, so the guest sets nothing
+        for (String odd : new String[] {null, "", "GMT+05:30", "../etc/localtime", "/etc/localtime", "Europe/", "a//b", "a b", "a;b",
+                "Europe/Istanbul\n", new String(new char[64]).replace((char) 0, (char) 120)}) {
+            assertEquals(odd, "asoft_region=TR asoft_clock=12", HostedRun.localeWords(odd, "TR", false));
+        }
+    }
+
+    @Test
+    public void guestWordsJoinTheOneBootArgsAdd() {
+        File f = new File("f");
+        List<String> plain = HostedRun.command("/e", f, f, f, 4096, null);
+        assertEquals(plain, HostedRun.command("/e", f, f, f, 4096, null, ""));
+        assertEquals(plain, HostedRun.command("/e", f, f, f, 4096, null, null));
+        List<String> c = HostedRun.command("/e", f, f, f, 4096, null, HostedRun.localeWords("Europe/Istanbul", "TR", true));
+        assertEquals(1, Collections.frequency(c, "boot-args-add=oneios-actuator=0 asoft_tz=Europe/Istanbul asoft_region=TR asoft_clock=24"));
+        assertFalse(c.contains(HostedRun.ACTUATOR_OFF));
+        // the words are the three of the guest's contract and nothing else
+        for (String bad : new String[] {"asoft_tz=a;b", "debug=0x14e", "asoft_tz=", "asoft_tz=a asoft_tz=b c", "asoft_tz=../x"}) {
+            try {
+                HostedRun.command("/e", f, f, f, 4096, null, bad);
+                fail(bad);
+            } catch (IllegalArgumentException e) {
+                // refused
+            }
+        }
+    }
+
+    @Test
     public void theCommandLineIsTheOverlayModesWithTheNatedWifi() {
         List<String> c = HostedRun.command("/lib/libxnuhost.so", new File("/f/image"), new File("/f/run/data"),
                 new File("/f/run/session"), 4096, null);

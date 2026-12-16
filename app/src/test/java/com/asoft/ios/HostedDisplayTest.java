@@ -308,4 +308,77 @@ public class HostedDisplayTest {
         assertFalse(HostedDisplay.otherScreen(0, 0, 1968, 2184));
         assertFalse(HostedDisplay.otherScreen(1312, 1456, 0, 0));
     }
+    // -- the UI size when none was chosen by hand (ZOOM_AUTO)
+
+    private static void assertDefault(int[] panel, int zoom, int pointsW, int pointsH) {
+        HostedDisplay.Plan p = HostedDisplay.plan(HostedDisplay.AUTO, HostedDisplay.ZOOM_AUTO, true, panel);
+        assertEquals(zoom, p.zoom);
+        assertEquals(pointsW, p.pointsW);
+        assertEquals(pointsH, p.pointsH);
+        assertFalse(p.fallback());
+    }
+
+    @Test
+    public void aNarrowPanelDefaultsToTheLargestSizeWithAnIphonesWidth() {
+        // the Nothing Phone (3a) Pro (#976): 100 % is 360 x 796 points, narrower than any iPhone; 85 % is 422 x 938
+        assertEquals(360, HostedDisplay.plan(HostedDisplay.AUTO, 100, true, new int[] {1080, 2392}).pointsW);
+        assertDefault(new int[] {1080, 2392}, 85, 422, 938);
+        assertDefault(new int[] {1080, 2400}, 85, 422, 940);
+        assertDefault(new int[] {1080, 2340}, 85, 422, 916);
+        // the frame xnuhost is told: three pixels a point
+        assertEquals(Arrays.asList("width=1266", "height=2814", "render=fast"),
+                HostedDisplay.plan(HostedDisplay.AUTO, HostedDisplay.ZOOM_AUTO, true, new int[] {1080, 2392}).sets());
+        // the panel can be given either way round
+        assertDefault(HostedDisplay.upright(2392, 1080), 85, 422, 938);
+    }
+
+    @Test
+    public void aPanelThatHasEnoughAt100PercentStaysAt100() {
+        assertDefault(S25_ULTRA, 100, 480, 1040);
+        assertDefault(new int[] {1264, 2780}, 100, 420, 926);
+        assertDefault(new int[] {1280, 2772}, 100, 426, 924);
+        assertDefault(FOLD_INNER, 100, 656, 728);
+        // 125 % would also give 384 on 1440, but the default never goes above 100 %
+        assertEquals(HostedDisplay.plan(HostedDisplay.AUTO, 100, false, S25_ULTRA).frameW(),
+                HostedDisplay.plan(HostedDisplay.AUTO, HostedDisplay.ZOOM_AUTO, false, S25_ULTRA).frameW());
+    }
+
+    @Test
+    public void aSizeChosenByHandIsKept() {
+        HostedDisplay.Plan hundred = HostedDisplay.plan(HostedDisplay.AUTO, 100, true, new int[] {1080, 2392});
+        assertEquals(100, hundred.zoom);
+        assertEquals(360, hundred.pointsW);
+        assertEquals(75, HostedDisplay.plan(HostedDisplay.AUTO, 75, true, new int[] {1080, 2392}).zoom);
+        assertEquals(125, HostedDisplay.plan(HostedDisplay.AUTO, 125, true, S25_ULTRA).zoom);
+    }
+
+    @Test
+    public void aStoredSizeThatIsNoLongerOfferedBehavesAsBefore() {
+        // clampZoom takes it to the nearest offered one, and it counts as chosen (it is not ZOOM_AUTO)
+        assertEquals(85, HostedDisplay.clampZoom(90));
+        assertEquals(85, HostedDisplay.plan(HostedDisplay.AUTO, HostedDisplay.clampZoom(90), true, new int[] {1080, 2392}).zoom);
+        assertEquals(100, HostedDisplay.plan(HostedDisplay.AUTO, HostedDisplay.clampZoom(97), true, new int[] {1080, 2392}).zoom);
+        assertEquals(125, HostedDisplay.clampZoom(150));
+    }
+
+    @Test
+    public void theDefaultAndTheTooFewPointsRuleAgree() {
+        // every default is usable as it is: the rule that takes a chosen size back to 100 % never fires on it
+        int[][] panels = {{1080, 2392}, {1080, 2400}, {1080, 2340}, {1440, 3120}, {1264, 2780}, {1280, 2772}, {1000, 2000}, {960, 1440}, {1968, 2184}};
+        for (int[] panel : panels) {
+            int z = HostedDisplay.defaultZoom(panel);
+            assertTrue(HostedDisplay.usable(panel, z));
+            assertEquals(z, HostedDisplay.plan(HostedDisplay.AUTO, HostedDisplay.ZOOM_AUTO, true, panel).zoom);
+        }
+        // no offered size reaches 375 points here (too small for iOS at all, plan then uses 1440 x 3120): today's 100 %
+        assertEquals(100, HostedDisplay.defaultZoom(new int[] {720, 1600}));
+        // a chosen size that leaves too few points is still taken back to 100 %
+        assertEquals(100, HostedDisplay.plan(HostedDisplay.AUTO, 125, true, new int[] {1000, 1500}).zoom);
+    }
+
+    @Test
+    public void theMenuShowsTheSizeThatIsUsed() {
+        assertEquals("Display: automatic, UI 85 %…", HostedDisplay.menuItem(HostedDisplay.AUTO,
+                HostedDisplay.plan(HostedDisplay.AUTO, HostedDisplay.ZOOM_AUTO, true, new int[] {1080, 2392}).zoom, true));
+    }
 }
