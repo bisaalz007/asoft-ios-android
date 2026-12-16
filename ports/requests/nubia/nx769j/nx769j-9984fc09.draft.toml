@@ -7,7 +7,7 @@
 [port]
 format     = 1
 name       = "NX769J"      # the marketing name, without the maker
-maintainer = "KhanhNguyen9872"      # the person who owns this phone
+maintainer = "your-github-name"      # the person who owns this phone
 tier       = "experimental"
 runtime    = "000000000000"      # the first 12 characters of the engine commit you ran
 tested_sdk = []                  # [36, 36] after you have run it
@@ -24,25 +24,16 @@ hz     = 120
 scale  = 3                       # iPhone Pro models are 3x; this panel's density is 480
 
 [status]
-boot   = "ok"
-touch  = "ok"
-gpu3d  = "not"
-audio  = "not"
-wifi   = "ok"
-calls  = "not"
-sms    = "not"
-data   = "not"
+boot   = "untested"
+touch  = "untested"
+gpu3d  = "untested"
+audio  = "untested"
+wifi   = "untested"
+calls  = "untested"
+sms    = "untested"
+data   = "untested"
 camera = "untested"
-return = "not"
-
-[notes]
-gpu3d  = "very lag, seem the GPU not work (cpu render), and device very hot while run at rooted mode, fan running maximum, device ram is 24GB"
-audio  = "the video play, but no audio, volume max"
-calls  = "iOS showed the network's signal; no call was tried"
-sms    = "no SMS was tried"
-data   = "no mobile data was tried"
-camera = ""
-return = "hold volume key can return, it show boot animation, then crashed, and force restart normal"
+return = "untested"
 
 # ---- Hints from the request's facts ----
 # Everything below is a comment: nothing the phone said is data until someone has checked it. A line
